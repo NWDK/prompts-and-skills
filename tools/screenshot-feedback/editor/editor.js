@@ -250,7 +250,15 @@
   function setTool(t) {
     tool = t; commitText();
     document.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
-    canvas.classList.toggle('select', t === 'select');
+  }
+  // Which existing marks a press picks up (to move it) under each tool. There is no separate Select
+  // tool: Arrow, Line and Box pick up any mark, Pin only pins (so a note can sit on top of another
+  // mark), Text only text labels, and Draw nothing (so freehand can circle anything).
+  function pickable(m) {
+    if (!m || tool === 'draw') return false;
+    if (tool === 'pin') return m.type === 'pin';
+    if (tool === 'text') return m.type === 'text';
+    return true;
   }
   function setGrid(on, size) {
     if (on !== undefined) grid.on = on;
@@ -326,22 +334,17 @@
     const p = toImage(e);
     const h = handleAt(p);
     if (h) { snapshot(); drag = { mode: 'handle', key: h.key, m: selected }; return; }
-    // Pressing on an existing mark picks it up in the drawing tools too; empty space draws. Freehand
-    // draws over anything, and Pin only picks up pins, so a note can go on top of another mark.
-    let under = tool === 'text' || tool === 'draw' ? null : markAt(p);
-    if (tool === 'pin' && under && under.type !== 'pin') under = null;
-    if (tool === 'select' || under) {
-      if (under) { snapshot(); select(under); drag = { mode: 'move', m: under, last: p }; } else select(null);
-      return;
-    }
+    // Pressing on a mark the current tool can pick up moves it; empty space draws (see pickable()).
+    const under = markAt(p);
     if (tool === 'text') {
       // Without this the click's own default action moves focus off the new input straight after
       // focus() runs, the input blurs empty and closes, and nothing can be typed.
       e.preventDefault();
-      const m = markAt(p);
-      if (m && m.type === 'text') { editText(m); return; }
+      // On a label: a drag moves it, a click edits it (decided on mouseup).
+      if (pickable(under)) { drag = { mode: 'press', m: under, start: p, last: p }; return; }
       openText(p); return;
     }
+    if (pickable(under)) { snapshot(); select(under); drag = { mode: 'move', m: under, last: p }; return; }
     snapshot();
     let m;
     if (tool === 'pin') m = { id: nextId++, type: 'pin', colour, x: p.x, y: p.y, comment: '' };
@@ -359,11 +362,15 @@
   window.addEventListener('mousemove', (e) => {
     const p = toImage(e);
     if (!drag) {
-      const overHandle = !!handleAt(p), overMark = !overHandle && tool !== 'text' && !!markAt(p);
+      const overHandle = !!handleAt(p), overMark = !overHandle && pickable(markAt(p));
       canvas.classList.toggle('over-handle', overHandle); canvas.classList.toggle('over-mark', overMark);
       return;
     }
     const m = drag.m;
+    if (drag.mode === 'press') {   // a press on a text label becomes a move once it travels 3 screen px
+      if (dist(p, drag.start) * k < 3) return;
+      snapshot(); select(m); drag.mode = 'move';
+    }
     if (drag.mode === 'new') {
       if (m.type === 'box') { m.w = p.x - m.x; m.h = p.y - m.y; }
       else if (m.type === 'pin') { m.x = p.x; m.y = p.y; }
@@ -397,6 +404,7 @@
   window.addEventListener('mouseup', () => {
     if (!drag) return;
     let m = drag.m;
+    if (drag.mode === 'press') { drag = null; editText(m); return; }   // a click on a label, not a drag
     if (drag.mode === 'new') {
       if (m.type === 'box' || m.type === 'arrow' || m.type === 'line') {
         const b = bounds(m), bw = b.w * k, bh = b.h * k;   // in screen pixels
@@ -557,7 +565,7 @@
     }
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if ((e.key === 'Backspace' || e.key === 'Delete') && selected) { e.preventDefault(); remove(selected); return; }
-    const map = { v: 'select', p: 'pin', a: 'arrow', l: 'line', b: 'box', d: 'draw', t: 'text' };
+    const map = { p: 'pin', a: 'arrow', l: 'line', b: 'box', d: 'draw', t: 'text' };
     if (map[e.key.toLowerCase()]) setTool(map[e.key.toLowerCase()]);
     const byKey = Object.keys(COLOURS)[+e.key - 1];
     if (byKey) setColour(byKey);

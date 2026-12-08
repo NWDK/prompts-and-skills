@@ -52,7 +52,7 @@ running, tell me how to allow Screen Recording for it.
 | ⌥⇧4 | Quick shot. Drag an area (Space for a window); a click without a drag, or either shortcut again, cancels. Saves the PNG and copies its path. |
 | ⌥⇧5 | Mark-up shot. Same capture, then the marking window. **Done** saves the marked PNG and a `.md` note, copies the note's path and switches to Claude (or ChatGPT, or stays put: set in the menu). |
 
-In the marking window: Pin `P`, Arrow `A`, Line `L`, Box `B`, Draw `D`, Text `T`, Select `V`, grid `G`. Colours `1` to `5`: red, green, blue, black, white. To recolour a mark, click it, then pick a colour. ⌘Z undoes, ⌘↩ is Done. The menu can also mark up the last quick shot.
+In the marking window: Pin `P`, Arrow `A`, Line `L`, Box `B`, Draw `D`, Text `T`, grid `G`. Colours `1` to `5`: red, green, blue, black, white. Drag a mark with Arrow, Line or Box to move it, or a label with Text. To recolour a mark, click it, then pick a colour. ⌘Z undoes, ⌘↩ is Done. The menu can also mark up the last quick shot.
 
 Give the agent the `.md`. It names the image and lists each mark with its colour, note and position, the text in the shot, and the app, window and page address that were in front when you pressed the keys.
 
