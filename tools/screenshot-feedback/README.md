@@ -1,11 +1,49 @@
 # Screenshot Feedback
 
-A macOS menu bar app for showing an AI agent what you mean. Drag an area, mark it up with numbered pins, arrows and boxes, give each mark a note, and paste one path into the chat.
+A Mac menu bar app for showing an AI agent what you mean. Drag an area, mark it up, give each mark a note, and paste one path into the chat.
+
+![The marking window: a GitHub page with a red box, a green arrow and a blue pin, each with its note in the side panel](screenshot-feedback-marking-window.png)
 
 ## Known limits
 
 - macOS 13 or later. Built and used on Apple silicon, macOS 26.
 - The hotkeys and the apps Done can switch to are fixed in the source (`registerHotKeys()`, `agentApps`).
+
+## Install
+
+**With your agent.** If you use an agent that can run commands on your Mac (Claude Code, Codex, Cursor), paste this into it:
+
+```text
+Install Screenshot Feedback on my Mac from
+https://github.com/NWDK/prompts-and-skills/tree/main/tools/screenshot-feedback
+using the Install steps in its README. If Apple's command line tools are
+missing, start their installer and wait for me to finish it. When the app is
+running, tell me how to allow Screen Recording for it.
+```
+
+**Or in Terminal.** Open Terminal (⌘Space, type Terminal, press Return).
+
+1. Run this. If a window opens, click Install and wait for it to finish. If it says the tools are already installed, go to step 2.
+
+   ```bash
+   xcode-select --install
+   ```
+
+2. Run these:
+
+   ```bash
+   git clone https://github.com/NWDK/prompts-and-skills
+   cd prompts-and-skills
+   bash tools/screenshot-feedback/build.sh --open
+   ```
+
+   A pencil icon appears in the menu bar.
+
+**Then allow Screen Recording.** Press ⌥⇧4 and drag an area. macOS asks for Screen Recording: turn it on in System Settings › Privacy & Security › Screen & System Audio Recording. Quit Screenshot Feedback from its menu bar icon, then open it again (⌘Space, type Screenshot Feedback). The first shot of a Chrome or Safari page asks to read the page address, so the note can say which page you were on.
+
+**To update,** run `git pull` in the `prompts-and-skills` folder, then the `build.sh` line again. macOS asks for both permissions again, because each build is signed on your Mac and counts as a new app.
+
+**To remove it,** quit from the menu and delete the app from `~/Applications`. Your shots stay where they are.
 
 ## Use
 
@@ -14,24 +52,9 @@ A macOS menu bar app for showing an AI agent what you mean. Drag an area, mark i
 | ⌥⇧4 | Quick shot. Drag an area (Space for a window); a click without a drag, or either shortcut again, cancels. Saves the PNG and copies its path. |
 | ⌥⇧5 | Mark-up shot. Same capture, then the marking window. **Done** saves the marked PNG and a `.md` note, copies the note's path and switches to Claude (or ChatGPT, or stays put: set in the menu). |
 
-Marking window: Pin `P`, Arrow `A`, Line `L`, Box `B`, Draw `D`, Text `T`, Select `V`, grid `G`. Each mark gets a number and its own note. ⌘Z undoes, ⌘↩ is Done. The menu can also mark up the last quick shot.
+In the marking window: Pin `P`, Arrow `A`, Line `L`, Box `B`, Draw `D`, Text `T`, grid `G`. Colours `1` to `5`: red, green, blue, black, white. Drag a mark with Arrow, Line or Box to move it, or a label with Text. To recolour a mark, click it, then pick a colour. ⌘Z undoes, ⌘↩ is Done. The menu can also mark up the last quick shot.
 
-Give the agent the `.md`. It names the image and lists each mark with its note and position, the text in the shot, and the app, window and page address that were in front when you pressed the keys.
-
-## Install
-
-```bash
-xcode-select --install    # Apple's command line tools, if you don't have them
-git clone https://github.com/NWDK/prompts-and-skills
-cd prompts-and-skills
-bash tools/screenshot-feedback/build.sh --open
-```
-
-It installs to `~/Applications`. The first shot asks for Screen Recording: turn it on in System Settings › Privacy & Security › Screen & System Audio Recording, then quit from the menu bar icon and open the app again. The first shot of a Chrome or Safari page asks to read the page address.
-
-Rebuilding asks for both again. Each build is signed on your Mac, so macOS treats it as a new app.
-
-To remove it, quit from the menu and delete the app. Your shots stay where they are.
+Give the agent the `.md`. It names the image and lists each mark with its colour, note and position, the text in the shot, and the app, window and page address that were in front when you pressed the keys.
 
 ## In the background
 
@@ -41,13 +64,10 @@ To remove it, quit from the menu and delete the app. Your shots stay where they 
 
 ## How it works
 
-| | Why |
-|---|---|
-| Capture is macOS's `screencapture -i` | The drag behaves exactly like ⌘⇧4 |
-| Hotkeys through Carbon `RegisterEventHotKey` | Works in any app, no Accessibility permission |
-| Marks are drawn on a transparent layer, then composited onto the original in Swift | Full-resolution output; the page never reads the screenshot's pixels |
-| The `.md` carries its own instructions for the agent | Works with any agent that reads files; nothing to install on that side |
-| Cleanup ages: 14 days unused, 30 once filed in a project folder | An unused shot is noise; a filed one may be needed while the work is reviewed. The Trash keeps both recoverable |
+- Capture is macOS's own `screencapture -i`, so the drag works exactly like ⌘⇧4.
+- Hotkeys use Carbon `RegisterEventHotKey`: they work in any app and need no Accessibility permission.
+- Marks are drawn on a transparent layer and composited onto the original in Swift, at full resolution.
+- The `.md` carries its own instructions for the agent, so any agent that reads files can use it.
 
 ## Files and test
 
