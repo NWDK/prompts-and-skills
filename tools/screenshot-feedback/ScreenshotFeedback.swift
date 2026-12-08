@@ -243,8 +243,9 @@ final class Editor: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSWi
     let shotScreen = NSScreen.screens.first { $0.localizedName == screen.name } ?? NSScreen.main ?? NSScreen.screens[0]
     let visible = shotScreen.visibleFrame
     let ptW = CGFloat(pw) / screen.scale, ptH = CGFloat(ph) / screen.scale
-    // 980 wide: the narrowest window whose toolbar fits on one line.
-    let w = min(max(ptW + 340, 980), visible.width * 0.9), h = min(max(ptH + 110, 600), visible.height * 0.9)
+    // 1060 wide: the narrowest window whose toolbar fits on one line (it measured 1042 once the
+    // five colour swatches went in; re-measure in a browser at this width if the toolbar changes).
+    let w = min(max(ptW + 340, 1060), visible.width * 0.9), h = min(max(ptH + 110, 600), visible.height * 0.9)
     window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.titled, .closable, .resizable, .miniaturizable],
                       backing: .buffered, defer: false)
     super.init()

@@ -19,7 +19,12 @@
   const STROKE = 3 * S, HALO = 2 * S, HEAD = 15 * S, BADGE = 11 * S, PIN = 13 * S, FONT = 15 * S, PAD = 6 * S;
   const BAND = 24 * S;                       // a swipe along a line of text boxes a band this tall
   const JOIN_MS = 2500;                      // strokes drawn this close together are one drawing
-  const RED = '#ff3b30', INK = '#ffffff', BADGE_BG = '#1c1c1e';
+  const INK = '#ffffff', DARK = '#1c1c1e', BADGE_BG = DARK;
+  // Five mark colours, so two marks can be told apart by name ("the blue line"). Order matches keys 1 to 5.
+  const COLOURS = { red: '#ff3b30', green: '#34c759', blue: '#007aff', black: '#1c1c1e', white: '#ffffff' };
+  const hex = (m) => COLOURS[m.colour] || COLOURS.red;            // marks from before colours were added are red
+  const inkOn = (m) => (m.colour === 'white' ? DARK : INK);         // text and rings on a filled mark
+  const haloOf = (m) => (m.colour === 'white' ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.85)');
   const $ = (id) => document.getElementById(id);
   const img = $('shot'), canvas = $('marks'), ctx = canvas.getContext('2d');
   const frame = $('frame'), stage = $('stage'), input = $('textInput');
@@ -27,9 +32,13 @@
   let W = meta.width, H = meta.height;       // image size in pixels
   let k = 1;                                 // display px per image px
   let tool = 'pin';
+  let colour = 'red';                        // the colour new marks get
   let marks = [];
   let lastDraw = 0;                          // when the last freehand stroke ended
   let selected = null;                       // a mark object
+  // True when the user picked the selected mark (a click, or its row). A mark just drawn is selected
+  // too, but choosing a colour then is for the next mark, so only a picked mark is recoloured.
+  let picked = false;
   let drag = null;
   let grid = { on: false, size: 8 };
   const history = [];
@@ -109,10 +118,10 @@
   }
 
   // ---------- drawing ----------
-  function strokeBoth(c, pathFn, width) {
+  function strokeBoth(c, m, pathFn, width) {
     c.lineCap = 'round'; c.lineJoin = 'round';
-    c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = width + HALO * 2; pathFn(); c.stroke();
-    c.strokeStyle = RED; c.lineWidth = width; pathFn(); c.stroke();
+    c.strokeStyle = haloOf(m); c.lineWidth = width + HALO * 2; pathFn(); c.stroke();
+    c.strokeStyle = hex(m); c.lineWidth = width; pathFn(); c.stroke();
   }
   function drawGrid(c, px) {
     const step = grid.size * S;
@@ -129,17 +138,18 @@
     if (m.type === 'arrow' || m.type === 'line') {
       // Stop the shaft short of the tip so the round cap doesn't poke through the head.
       const end = m.type === 'arrow' ? endTrim(m) : { x: m.x2, y: m.y2 };
-      strokeBoth(c, () => { c.beginPath(); c.moveTo(m.x1, m.y1); c.quadraticCurveTo(m.cx, m.cy, end.x, end.y); }, STROKE);
+      strokeBoth(c, m, () => { c.beginPath(); c.moveTo(m.x1, m.y1); c.quadraticCurveTo(m.cx, m.cy, end.x, end.y); }, STROKE);
       if (m.type === 'arrow') drawHead(c, m);
     } else if (m.type === 'box') {
       const b = bounds(m), r = 4 * S;
-      strokeBoth(c, () => { c.beginPath(); c.roundRect(b.x, b.y, b.w, b.h, r); }, STROKE);
+      strokeBoth(c, m, () => { c.beginPath(); c.roundRect(b.x, b.y, b.w, b.h, r); }, STROKE);
     } else if (m.type === 'draw') {
-      strokeBoth(c, () => { c.beginPath(); m.strokes.forEach((s) => freehand(c, s)); }, STROKE);
+      strokeBoth(c, m, () => { c.beginPath(); m.strokes.forEach((s) => freehand(c, s)); }, STROKE);
     } else if (m.type === 'text') {
       const b = textBox(m, c);
-      c.fillStyle = RED; c.beginPath(); c.roundRect(b.x, b.y, b.w, b.h, 5 * S); c.fill();
-      c.fillStyle = INK; c.font = `600 ${FONT}px -apple-system, system-ui, sans-serif`; c.textBaseline = 'top';
+      c.fillStyle = hex(m); c.beginPath(); c.roundRect(b.x, b.y, b.w, b.h, 5 * S); c.fill();
+      if (m.colour === 'white') { c.lineWidth = 1 * S; c.strokeStyle = 'rgba(0,0,0,0.35)'; c.stroke(); }   // edge, so it shows on white pages
+      c.fillStyle = inkOn(m); c.font = `600 ${FONT}px -apple-system, system-ui, sans-serif`; c.textBaseline = 'top';
       c.fillText(m.text, b.x + PAD, b.y + PAD + FONT * 0.06);
     }
   }
@@ -160,8 +170,8 @@
       c.lineTo(m.x2 - HEAD * Math.cos(a + spread), m.y2 - HEAD * Math.sin(a + spread));
       c.closePath();
     };
-    c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = HALO * 2; path(); c.stroke();
-    c.fillStyle = RED; path(); c.fill();
+    c.lineJoin = 'round'; c.strokeStyle = haloOf(m); c.lineWidth = HALO * 2; path(); c.stroke();
+    c.fillStyle = hex(m); path(); c.fill();
   }
   // A pin is its badge: larger, in the mark colour, with a soft shadow so it reads on any shot.
   function drawBadge(c, m, n) {
@@ -169,10 +179,11 @@
     c.save();
     if (pin) { c.shadowColor = 'rgba(0,0,0,0.35)'; c.shadowBlur = 4 * S; c.shadowOffsetY = 1.5 * S; }
     c.beginPath(); c.arc(p.x, p.y, r, 0, Math.PI * 2);
-    c.fillStyle = pin ? RED : BADGE_BG; c.fill(); c.restore();
+    c.fillStyle = pin ? hex(m) : BADGE_BG; c.fill(); c.restore();
     c.beginPath(); c.arc(p.x, p.y, r, 0, Math.PI * 2);
-    c.lineWidth = (pin ? 2 : 1.5) * S; c.strokeStyle = INK; c.stroke();
-    c.fillStyle = INK; c.font = `700 ${r * 1.05}px -apple-system, system-ui, sans-serif`;
+    const ink = pin ? inkOn(m) : INK;
+    c.lineWidth = (pin ? 2 : 1.5) * S; c.strokeStyle = ink; c.stroke();
+    c.fillStyle = ink; c.font = `700 ${r * 1.05}px -apple-system, system-ui, sans-serif`;
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(n), p.x, p.y + S * 0.5);
     c.textAlign = 'start';
   }
@@ -234,22 +245,12 @@
     marks = JSON.parse(history.pop()).map((m) => (notes.has(m.id) ? { ...m, comment: notes.get(m.id) } : m));
     selected = null; refresh();
   }
-  function select(m) { selected = m; refresh(); }
+  function select(m) { selected = m; picked = !!m; refresh(); }
   function remove(m) { snapshot(); marks = marks.filter((x) => x !== m); if (selected === m) selected = null; refresh(); }
   function setTool(t) {
     tool = t; commitText();
     document.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
     canvas.classList.toggle('select', t === 'select');
-    const hints = {
-      select: 'Click a mark to select it. Drag to move it, Delete to remove it.',
-      pin: 'Click to pin a numbered note, then type it in the panel.',
-      arrow: 'Drag to draw an arrow. Drag its middle dot to curve it. A click pins a note.',
-      line: 'Drag to draw a line. Drag its middle dot to curve it. A click pins a note.',
-      box: 'Drag to draw a box. Swipe along a line of text to box that line. A click pins a note.',
-      draw: 'Drag to draw freehand. Strokes drawn close together become one mark.',
-      text: 'Click where the text should go, type, then press Return.',
-    };
-    $('hint').textContent = hints[t];
   }
   function setGrid(on, size) {
     if (on !== undefined) grid.on = on;
@@ -258,6 +259,15 @@
     $('gridSize').setAttribute('aria-disabled', String(!grid.on));
     document.querySelectorAll('#gridSize button').forEach((b) => b.setAttribute('aria-checked', String(+b.dataset.size === grid.size)));
     render();
+  }
+  // Sets the colour for new marks. With a mark selected, recolours that mark too.
+  function setColour(c) {
+    colour = c;
+    document.querySelectorAll('#colours button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.colour === c)));
+    input.style.background = COLOURS[c]; input.style.color = c === 'white' ? DARK : INK;
+    if (editing && editing.m) editing.m.colour = c;
+    if (selected && picked && selected.colour !== c) { snapshot(); selected.colour = c; }
+    refresh();
   }
   const kindName = { pin: 'Pin', arrow: 'Arrow', line: 'Line', box: 'Box', draw: 'Drawing', text: 'Text' };
   const askFor = { pin: 'What should change here?', box: 'What about this area?', draw: 'What does this mark mean?',
@@ -269,6 +279,8 @@
     marks.forEach((m, i) => {
       const li = document.createElement('li'); if (m === selected) li.className = 'selected';
       const num = document.createElement('span'); num.className = 'num'; num.textContent = i + 1;
+      num.style.background = hex(m); num.style.color = inkOn(m); num.title = `${(m.colour || 'red')} mark`;
+      if (m.colour === 'white') num.style.boxShadow = 'inset 0 0 0 1px #0006';
       const kind = document.createElement('span'); kind.className = 'kind';
       kind.textContent = m.type === 'text' ? `Text: “${m.text}”` : kindName[m.type] + (m.bent ? ', curved' : '');
       const rm = document.createElement('button'); rm.className = 'remove'; rm.title = 'Remove this mark'; rm.textContent = '×';
@@ -277,13 +289,12 @@
       comment.placeholder = askFor[m.type]; comment.setAttribute('aria-label', `Note for mark ${i + 1}`);
       comment.addEventListener('input', () => { m.comment = comment.value; autosize(comment); });
       requestAnimationFrame(() => autosize(comment));
-      comment.addEventListener('focus', () => { if (selected !== m) { selected = m; render(); markSelectedRow(); } });
+      comment.addEventListener('focus', () => { if (selected !== m) { selected = m; picked = true; render(); markSelectedRow(); } });
       li.append(num, kind, rm, comment);
       li.addEventListener('mousedown', (e) => { if (e.target === li || e.target === kind || e.target === num) select(m); });
       list.append(li);
     });
     $('count').textContent = marks.length ? String(marks.length) : '';
-    $('empty').hidden = marks.length > 0;
   }
   function markSelectedRow() {
     [...$('list').children].forEach((li, i) => li.classList.toggle('selected', marks[i] === selected));
@@ -324,20 +335,23 @@
       return;
     }
     if (tool === 'text') {
+      // Without this the click's own default action moves focus off the new input straight after
+      // focus() runs, the input blurs empty and closes, and nothing can be typed.
+      e.preventDefault();
       const m = markAt(p);
       if (m && m.type === 'text') { editText(m); return; }
       openText(p); return;
     }
     snapshot();
     let m;
-    if (tool === 'pin') m = { id: nextId++, type: 'pin', x: p.x, y: p.y, comment: '' };
-    else if (tool === 'box') m = { id: nextId++, type: 'box', x: p.x, y: p.y, w: 0, h: 0, comment: '' };
+    if (tool === 'pin') m = { id: nextId++, type: 'pin', colour, x: p.x, y: p.y, comment: '' };
+    else if (tool === 'box') m = { id: nextId++, type: 'box', colour, x: p.x, y: p.y, w: 0, h: 0, comment: '' };
     else if (tool === 'draw') {
-      // A stroke made soon after the last one, before that drawing has a note, joins it.
+      // A stroke made soon after the last one, in the same colour, before that drawing has a note, joins it.
       const last = marks[marks.length - 1];
-      if (last && last.type === 'draw' && !last.comment.trim() && Date.now() - lastDraw < JOIN_MS) { m = last; m.strokes.push([{ ...p }]); }
-      else m = { id: nextId++, type: 'draw', strokes: [[{ ...p }]], comment: '' };
-    } else m = { id: nextId++, type: tool, x1: p.x, y1: p.y, x2: p.x, y2: p.y, cx: p.x, cy: p.y, bent: false, comment: '' };
+      if (last && last.type === 'draw' && last.colour === colour && !last.comment.trim() && Date.now() - lastDraw < JOIN_MS) { m = last; m.strokes.push([{ ...p }]); }
+      else m = { id: nextId++, type: 'draw', colour, strokes: [[{ ...p }]], comment: '' };
+    } else m = { id: nextId++, type: tool, colour, x1: p.x, y1: p.y, x2: p.x, y2: p.y, cx: p.x, cy: p.y, bent: false, comment: '' };
     if (!marks.includes(m)) marks.push(m);
     selected = m; drag = { mode: 'new', m, start: { ...p } };
     render();
@@ -388,7 +402,7 @@
         const b = bounds(m), bw = b.w * k, bh = b.h * k;   // in screen pixels
         const len = m.type === 'box' ? Math.max(bw, bh) : dist({ x: m.x1, y: m.y1 }, { x: m.x2, y: m.y2 }) * k;
         if (len < 8) {                                    // a click, not a drag: pin a note there
-          const pin = { id: m.id, type: 'pin', x: drag.start.x, y: drag.start.y, comment: '' };
+          const pin = { id: m.id, type: 'pin', colour: m.colour, x: drag.start.x, y: drag.start.y, comment: '' };
           marks[marks.indexOf(m)] = pin; m = pin;
         } else if (m.type === 'box' && Math.min(bw, bh) < 6) {
           // A swipe along a line of text: box a band that line high (or wide, for a column), reaching a
@@ -404,7 +418,7 @@
         } else if (m.type === 'box') Object.assign(m, b);
       }
       if (m.type === 'draw') lastDraw = Date.now();
-      selected = m; drag = null; refresh(); focusNote(m);
+      selected = m; picked = false; drag = null; refresh(); focusNote(m);
       return;
     }
     drag = null; refresh();
@@ -418,10 +432,12 @@
   }
   function openText(p) {
     editing = { x: p.x, y: p.y, m: null };
+    input.style.background = COLOURS[colour]; input.style.color = colour === 'white' ? DARK : INK;
     input.value = ''; input.placeholder = 'Type a note'; placeInput(p); input.hidden = false; input.focus();
   }
   function editText(m) {
     editing = { x: m.x, y: m.y, m };
+    input.style.background = hex(m); input.style.color = inkOn(m);
     input.value = m.text; placeInput(m); input.hidden = false; input.focus(); input.select();
   }
   function commitText() {
@@ -433,8 +449,8 @@
       else if (!text) remove(editing.m);
     } else if (text) {
       snapshot();
-      const m = { id: nextId++, type: 'text', x: editing.x, y: editing.y, text, comment: '' };
-      marks.push(m); selected = m;
+      const m = { id: nextId++, type: 'text', colour, x: editing.x, y: editing.y, text, comment: '' };
+      marks.push(m); selected = m; picked = false;
     }
     editing = null; refresh();
   }
@@ -450,16 +466,18 @@
 
   // ---------- note file ----------
   const r0 = (v) => Math.round(v);
+  // Each line starts with the mark's colour ("Blue arrow ...") so "the blue one" means something to the agent.
   function describe(m) {
-    if (m.type === 'pin') return `Pin at (${r0(m.x)}, ${r0(m.y)})`;
+    const c = (m.colour || 'red').replace(/^./, (x) => x.toUpperCase());
+    if (m.type === 'pin') return `${c} pin at (${r0(m.x)}, ${r0(m.y)})`;
     if (m.type === 'draw') {
       const b = bounds(m), n = m.strokes.length;
-      return `Freehand drawing${n > 1 ? ` (${n} strokes)` : ''} over (${r0(b.x)}, ${r0(b.y)}) to (${r0(b.x + b.w)}, ${r0(b.y + b.h)})`;
+      return `${c} freehand drawing${n > 1 ? ` (${n} strokes)` : ''} over (${r0(b.x)}, ${r0(b.y)}) to (${r0(b.x + b.w)}, ${r0(b.y + b.h)})`;
     }
-    if (m.type === 'arrow') return `Arrow from (${r0(m.x1)}, ${r0(m.y1)}) pointing to (${r0(m.x2)}, ${r0(m.y2)})${m.bent ? ', curved' : ''}`;
-    if (m.type === 'line') return `Line from (${r0(m.x1)}, ${r0(m.y1)}) to (${r0(m.x2)}, ${r0(m.y2)})${m.bent ? ', curved' : ''}`;
-    if (m.type === 'box') return `Box at (${r0(m.x)}, ${r0(m.y)}), ${r0(m.w)} × ${r0(m.h)} px`;
-    return `Text “${m.text}” at (${r0(m.x)}, ${r0(m.y)})`;
+    if (m.type === 'arrow') return `${c} arrow from (${r0(m.x1)}, ${r0(m.y1)}) pointing to (${r0(m.x2)}, ${r0(m.y2)})${m.bent ? ', curved' : ''}`;
+    if (m.type === 'line') return `${c} line from (${r0(m.x1)}, ${r0(m.y1)}) to (${r0(m.x2)}, ${r0(m.y2)})${m.bent ? ', curved' : ''}`;
+    if (m.type === 'box') return `${c} box at (${r0(m.x)}, ${r0(m.y)}), ${r0(m.w)} × ${r0(m.h)} px`;
+    return `${c} text “${m.text}” at (${r0(m.x)}, ${r0(m.y)})`;
   }
   function takenLabel() {
     const d = new Date(meta.taken);
@@ -519,6 +537,7 @@
 
   // ---------- wiring ----------
   document.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
+  document.querySelectorAll('#colours button').forEach((b) => b.addEventListener('click', () => setColour(b.dataset.colour)));
   $('grid').addEventListener('click', () => setGrid(!grid.on));
   document.querySelectorAll('#gridSize button').forEach((b) => b.addEventListener('click', () => setGrid(true, +b.dataset.size)));
   $('done').addEventListener('click', done);
@@ -540,6 +559,8 @@
     if ((e.key === 'Backspace' || e.key === 'Delete') && selected) { e.preventDefault(); remove(selected); return; }
     const map = { v: 'select', p: 'pin', a: 'arrow', l: 'line', b: 'box', d: 'draw', t: 'text' };
     if (map[e.key.toLowerCase()]) setTool(map[e.key.toLowerCase()]);
+    const byKey = Object.keys(COLOURS)[+e.key - 1];
+    if (byKey) setColour(byKey);
     if (e.key.toLowerCase() === 'g') setGrid(!grid.on);
   });
   window.addEventListener('resize', fit);
@@ -548,5 +569,5 @@
   $('source').textContent = [src.app, src.pageTitle || src.window, src.url].filter(Boolean).join(' · ') || 'Source not recorded';
   img.addEventListener('load', () => { W = W || img.naturalWidth; H = H || img.naturalHeight; fit(); });
   img.src = meta.image;
-  setTool('pin'); setGrid(false, 8); refresh();
+  setTool('pin'); setGrid(false, 8); setColour('red');
 })();

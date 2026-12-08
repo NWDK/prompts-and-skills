@@ -17,6 +17,9 @@
     <button class="tool" data-tool="draw" title="Draw freehand (D)"><svg viewBox="0 0 20 20"><path d="M3 13.5c1.6-3.6 3.4-5.2 4.8-2.6s2.6 3.4 4.2.2 2.8-3.6 5-2.4" fill="none"/></svg><span>Draw</span><kbd>D</kbd></button>
     <button class="tool" data-tool="text" title="Text (T)"><svg viewBox="0 0 20 20"><path d="M4 5h12M10 5v11" fill="none"/></svg><span>Text</span><kbd>T</kbd></button>
   </div>
+  <div class="swatches" id="colours" role="radiogroup" aria-label="Mark colour" title="Colour for new marks (1 to 5). Click a mark first to recolour it">
+    <button data-colour="red" role="radio" title="Red (1)" style="--c:#ff3b30"></button><button data-colour="green" role="radio" title="Green (2)" style="--c:#34c759"></button><button data-colour="blue" role="radio" title="Blue (3)" style="--c:#007aff"></button><button data-colour="black" role="radio" title="Black (4)" style="--c:#1c1c1e"></button><button data-colour="white" role="radio" title="White (5)" style="--c:#ffffff"></button>
+  </div>
   <div class="group" role="group" aria-label="Grid">
     <button class="tool" id="grid" title="Alignment grid (G)" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M3 7h14M3 13h14M7 3v14M13 3v14" fill="none"/></svg><span>Grid</span><kbd>G</kbd></button>
     <div class="seg" id="gridSize" role="radiogroup" aria-label="Grid spacing in screen points">
@@ -37,14 +40,12 @@
         <input id="textInput" class="text-input" type="text" spellcheck="true" hidden>
       </div>
     </section>
-    <p class="hint" id="hint"></p>
   </div>
   <aside class="panel">
     <label for="note" class="label">Note</label>
-    <textarea id="note" rows="4" placeholder="What should change? The agent reads this first."></textarea>
+    <textarea id="note" rows="4" placeholder="What should change?"></textarea>
     <div class="label row"><span>Marks</span><span class="count" id="count"></span></div>
     <ol id="list" class="list"></ol>
-    <p class="empty" id="empty">Click the shot to pin a note, or draw an arrow, line, box or freehand mark. Each mark gets a number and its own note.</p>
     <div class="source" id="source"></div>
   </aside>
 </main>
